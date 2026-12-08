@@ -1,0 +1,53 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+  # Runs the real action against an offline bundle with a CLI built from source.
+  end-to-end:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: action
+      - uses: actions/checkout@v7
+        with:
+          repository: Forkast667/Forkast-cli
+          path: Forkast-cli
+      - uses: actions/checkout@v7
+        with:
+          repository: Forkast667/Forkast-engine
+          path: Forkast-engine
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo build --release
+        working-directory: Forkast-cli
+      - id: fixture
+        run: echo "contracts=$(tr -s '[:space:]' ',' < Forkast-engine/tests/fixtures/contracts.txt | sed 's/,$//')" >> "$GITHUB_OUTPUT"
+      - uses: ./action
+        id: forkast
+        with:
+          cli-path: Forkast-cli/target/release/forkast
+          source: file
+          file: Forkast-engine/tests/fixtures/testnet.bundle.json
+          contracts: ${{ steps.fixture.outputs.contracts }}
+          comment: false
+      - run: test "$REPLAYED" -gt 0 && test "$FAILURES" = 0
+        env:
+          REPLAYED: ${{ steps.forkast.outputs.replayed }}
+          FAILURES: ${{ steps.forkast.outputs.failures }}
