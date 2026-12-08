@@ -1,0 +1,122 @@
+name: Forkast replay
+description: Replay a Soroban contract's recent traffic against another protocol or network settings and report what changes.
+author: Forkast
+branding:
+  icon: git-branch
+  color: purple
+
+inputs:
+  contracts:
+    description: Contract IDs (C...), separated by commas or new lines.
+    required: true
+  ledgers:
+    description: '"last-N" or "FIRST-LAST". Ignored with source "file".'
+    default: last-1000
+  rpc-url:
+    description: Stellar RPC endpoint. Pass it from a secret if it carries a key.
+    default: ""
+  source:
+    description: '"rpc" or "file" (a bundle written by forkast --record).'
+    default: rpc
+  file:
+    description: Replay bundle for source "file".
+    default: ""
+  target:
+    description: '"next" or a protocol number.'
+    default: next
+  settings-override:
+    description: JSON file with network settings changes for the target run.
+    default: ""
+  fail-on:
+    description: Rules that fail the job, for example "fee:+25%,new-failure,no-replay".
+    default: ""
+  max-txs:
+    description: Maximum number of transactions to replay.
+    default: "5000"
+  comment:
+    description: Post or update one pull request comment with the report.
+    default: "true"
+  comment-id:
+    description: Distinguishes the comments of several Forkast steps on one pull request.
+    default: default
+  artifact-name:
+    description: Name of the uploaded JSON and Markdown report artifact.
+    default: forkast-report
+  version:
+    description: Forkast CLI release to download.
+    default: v0.1.0
+  cli-path:
+    description: Use this forkast binary instead of downloading a release.
+    default: ""
+  github-token:
+    description: Token used for the pull request comment.
+    default: ${{ github.token }}
+
+outputs:
+  changed:
+    description: Number of replayed calls that changed.
+    value: ${{ steps.replay.outputs.changed }}
+  failures:
+    description: Number of calls that newly fail under the target.
+    value: ${{ steps.replay.outputs.failures }}
+  max-fee-delta:
+    description: Largest per-call fee change in percent, empty if unknown.
+    value: ${{ steps.replay.outputs.max-fee-delta }}
+  replayed:
+    description: Number of calls that passed the control check.
+    value: ${{ steps.replay.outputs.replayed }}
+  report-path:
+    description: Path of the JSON report on the runner.
+    value: ${{ steps.replay.outputs.report-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install forkast
+      id: install
+      shell: bash
+      env:
+        FORKAST_VERSION: ${{ inputs.version }}
+        FORKAST_CLI_PATH: ${{ inputs.cli-path }}
+      run: node "$GITHUB_ACTION_PATH/scripts/install.mjs"
+
+    - name: Replay
+      id: replay
+      shell: bash
+      env:
+        FORKAST_BIN: ${{ steps.install.outputs.bin }}
+        INPUT_CONTRACTS: ${{ inputs.contracts }}
+        INPUT_LEDGERS: ${{ inputs.ledgers }}
+        INPUT_SOURCE: ${{ inputs.source }}
+        INPUT_FILE: ${{ inputs.file }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_SETTINGS_OVERRIDE: ${{ inputs.settings-override }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_MAX_TXS: ${{ inputs.max-txs }}
+        # Environment, not a flag, so the URL never shows up in a process list.
+        STELLAR_RPC_URL: ${{ inputs.rpc-url }}
+      run: node "$GITHUB_ACTION_PATH/scripts/run.mjs"
+
+    - name: Upload report
+      if: steps.replay.outputs.report-path != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          ${{ steps.replay.outputs.report-path }}
+          ${{ steps.replay.outputs.markdown-path }}
+
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && steps.replay.outputs.markdown-path != ''
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        FORKAST_COMMENT_ID: ${{ inputs.comment-id }}
+        FORKAST_MARKDOWN: ${{ steps.replay.outputs.markdown-path }}
+      run: node "$GITHUB_ACTION_PATH/scripts/comment.mjs"
+
+    - name: Apply the result
+      shell: bash
+      env:
+        FORKAST_EXIT: ${{ steps.replay.outputs.exit-code }}
+      run: exit "${FORKAST_EXIT:-2}"

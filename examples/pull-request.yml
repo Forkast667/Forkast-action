@@ -1,0 +1,20 @@
+# Replays recent testnet traffic on every pull request and comments the result.
+name: Forkast
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Forkast667/Forkast-action@v1
+        with:
+          contracts: ${{ vars.CONTRACT_IDS }}
+          ledgers: last-1000
+          rpc-url: ${{ secrets.STELLAR_RPC_URL }}
+          target: next
+          fail-on: "fee:+25%,new-failure,no-replay"
