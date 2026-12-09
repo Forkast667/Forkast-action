@@ -1,5 +1,7 @@
 # Forkast Action
 
+**Documentation:** <https://joseph-6.gitbook.io/forkast-documentation/>
+
 Replay your Soroban contract's recent traffic in CI, comment the diff on the pull request, and fail
 the job when a call would break or get much dearer.
 
@@ -81,3 +83,13 @@ environment variables. See [SECURITY.md](SECURITY.md).
 ## Contributing and license
 
 [CONTRIBUTING.md](CONTRIBUTING.md), [docs/wave-issues.md](docs/wave-issues.md). Apache-2.0.
+
+## Maintainers
+
+| GitHub |
+| --- |
+| [precious1joe](https://github.com/precious1joe) |
+
+## Contributors
+
+[![Contributors](https://contrib.rocks/image?repo=Forkast667/Forkast-action)](https://github.com/Forkast667/Forkast-action/graphs/contributors)
